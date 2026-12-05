@@ -36,7 +36,7 @@ Dirancang mengikuti spesifikasi **Backend Boilerplate V1.4.1** dengan pendekatan
   - Redaction otomatis untuk password, token, cookie, header `Authorization`, `x-service-identity`, OTP, dan `DATABASE_URL`.
   - 22 kode error stabil (`AUTH-001` sampai `SYS-002`) dan 8 `event_code` operasional/audit resmi.
 - **Siap Produksi (Deployment V1.4)**:
-  - `Dockerfile` multi-stage non-root, template `deploy/compose.yaml` + `deploy/Caddyfile` (NestJS tidak pernah memiliki port publik), probe `/health/live` & `/health/ready`, serta generator OpenAPI (`docs/openapi.json`) untuk Next.js BFF.
+  - Template [`deploy/Caddyfile`](./deploy/Caddyfile) (NestJS tidak pernah memiliki port publik), probe `/health/live` & `/health/ready`, pipeline CI GitHub Actions, serta generator OpenAPI (`docs/openapi.json`) & `docs/error-catalog.json` untuk Next.js BFF.
 
 ---
 
@@ -44,7 +44,7 @@ Dirancang mengikuti spesifikasi **Backend Boilerplate V1.4.1** dengan pendekatan
 
 Pastikan mesin pengembangan Anda memiliki:
 
-- **Node.js** `v20 LTS` atau lebih baru (disarankan `20.19.2` sesuai pin di `Dockerfile`).
+- **Node.js** `v20 LTS` atau lebih baru (disarankan `20.19.2` sesuai pin di CI).
 - **npm** `v10+`.
 - **PostgreSQL** `15+` (lokal atau Managed PostgreSQL) jika ingin menjalankan migrasi dan API secara live.
   > Catatan: Seluruh unit test dan E2E security test berjalan deterministik menggunakan in-memory mock sehingga dapat dijalankan **tanpa** PostgreSQL aktif.
@@ -54,21 +54,18 @@ Pastikan mesin pengembangan Anda memiliki:
 ## 3. Instalasi & Menjalankan Secara Lokal
 
 ```bash
-# 1. Salin template environment
+# 1. Salin template environment dan isi DATABASE_URL PostgreSQL lokal Anda
 cp .env.example .env
 
 # 2. Instal dependensi
 npm ci
 
-# 3. (Opsional) Jalankan PostgreSQL 16 lokal via Docker Compose dev
-npm run db:dev:up
-
-# 4. Generate Prisma Client, jalankan migrasi, dan isi data seed lokal (cocok dengan http/api.http)
+# 3. Generate Prisma Client, jalankan migrasi, dan isi data seed lokal (cocok dengan http/api.http)
 npm run prisma:generate
 npm run prisma:migrate:dev
 npm run prisma:seed
 
-# 5. Jalankan server development (port default 3001)
+# 4. Jalankan server development (port default 3001)
 npm run start:dev
 ```
 
@@ -120,13 +117,11 @@ Setiap modul bisnis ditempatkan secara terpisah di `src/modules/<nama-modul>/` d
 ```text
 admin-be-boilerplate/
 ├── .github/
-│   └── workflows/ci.yml               # Pipeline CI quality gate (typecheck, lint, test, e2e, build, audit)
-├── compose.dev.yaml                   # PostgreSQL 16 khusus development lokal (bukan production)
+│   └── workflows/ci.yml               # Pipeline CI quality gate (format, typecheck, lint, test, e2e, build, audit)
 ├── prisma/
 │   ├── schema.prisma                  # Skema PostgreSQL multi-tenant (shared schema + tenant_id)
 │   └── seed.mjs                       # Seed idempotent data sintetis lokal (cocok dengan http/api.http)
 ├── deploy/
-│   ├── compose.yaml                   # Template Docker Compose produksi (Caddy + Web + API privat)
 │   └── Caddyfile                      # Konfigurasi reverse proxy publik hanya ke Next.js BFF
 ├── http/                              # Koleksi template hit API (REST Client / JetBrains)
 │   ├── api.http                       # Request siap klik semua endpoint bawaan + auto-token
@@ -208,7 +203,6 @@ admin-be-boilerplate/
 │           └── projects.module.ts
 ├── test/
 │   └── app.e2e-spec.ts                # Pengujian E2E, keamanan negatif (BE-SEC-*), isolasi tenant (TEN-*) & logging
-├── Dockerfile                         # Multi-stage build produksi (non-root)
 └── package.json
 ```
 
@@ -292,25 +286,24 @@ Seluruh endpoint API memakai prefix `/api/v1` (kecuali `/health/*`):
 
 ## 8. Daftar Perintah NPM
 
-| Perintah                            | Fungsi                                                                                               |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `npm run start:dev`                 | Menjalankan server dalam mode watch development.                                                     |
-| `npm run build`                     | Mengompilasi TypeScript ke `dist/main.js`.                                                           |
-| `npm run start:prod`                | Menjalankan hasil build produksi (`node dist/main.js`).                                              |
-| `npm run typecheck`                 | Menjalankan pengecekan tipe TypeScript ketat (`tsc --noEmit`).                                       |
-| `npm run lint`                      | Menjalankan linter Oxlint type-aware pada `src/` dan `test/`.                                        |
-| `npm run format`                    | Memformat seluruh kode (`src/`, `test/`, `scripts/`, `prisma/`) menggunakan Prettier.                |
-| `npm run format:check`              | Mengecek kepatuhan format Prettier (otomatis dijalankan di CI & pre-commit via Husky + lint-staged). |
-| `npm test`                          | Menjalankan seluruh unit test dengan Vitest.                                                         |
-| `npm run test:e2e`                  | Menjalankan E2E, negative security (`BE-SEC-*`), isolasi tenant (`TEN-*`), dan logging tests.        |
-| `npm run prisma:generate`           | Menghasilkan Prisma Client terbaru.                                                                  |
-| `npm run prisma:migrate:dev`        | Membuat & menerapkan migrasi database di lingkungan lokal.                                           |
-| `npm run prisma:migrate:deploy`     | Menerapkan migrasi aman di staging/production (jangan gunakan `migrate dev` di prod).                |
-| `npm run prisma:seed`               | Mengisi data sintetis lokal (2 tenant, roles, permissions, akun dev untuk `http/api.http`).          |
-| `npm run db:dev:up` / `db:dev:down` | Menyalakan / mematikan PostgreSQL 16 lokal via `compose.dev.yaml`.                                   |
-| `npm run module:create -- <nama>`   | Membuat kerangka modul baru + unit test + `http/<nama>.http` secara otomatis.                        |
-| `npm run openapi:generate`          | Membangun aplikasi dan mengekspor kontrak `docs/openapi.json` untuk Next.js BFF.                     |
-| `npm run error-catalog:export`      | Mengekspor katalog 22 error code & 8 event code ke `docs/error-catalog.json` untuk frontend/CI.      |
+| Perintah                          | Fungsi                                                                                               |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `npm run start:dev`               | Menjalankan server dalam mode watch development.                                                     |
+| `npm run build`                   | Mengompilasi TypeScript ke `dist/main.js`.                                                           |
+| `npm run start:prod`              | Menjalankan hasil build produksi (`node dist/main.js`).                                              |
+| `npm run typecheck`               | Menjalankan pengecekan tipe TypeScript ketat (`tsc --noEmit`).                                       |
+| `npm run lint`                    | Menjalankan linter Oxlint type-aware pada `src/` dan `test/`.                                        |
+| `npm run format`                  | Memformat seluruh kode (`src/`, `test/`, `scripts/`, `prisma/`) menggunakan Prettier.                |
+| `npm run format:check`            | Mengecek kepatuhan format Prettier (otomatis dijalankan di CI & pre-commit via Husky + lint-staged). |
+| `npm test`                        | Menjalankan seluruh unit test dengan Vitest.                                                         |
+| `npm run test:e2e`                | Menjalankan E2E, negative security (`BE-SEC-*`), isolasi tenant (`TEN-*`), dan logging tests.        |
+| `npm run prisma:generate`         | Menghasilkan Prisma Client terbaru.                                                                  |
+| `npm run prisma:migrate:dev`      | Membuat & menerapkan migrasi database di lingkungan lokal.                                           |
+| `npm run prisma:migrate:deploy`   | Menerapkan migrasi aman di staging/production (jangan gunakan `migrate dev` di prod).                |
+| `npm run prisma:seed`             | Mengisi data sintetis lokal (2 tenant, roles, permissions, akun dev untuk `http/api.http`).          |
+| `npm run module:create -- <nama>` | Membuat kerangka modul baru + unit test + `http/<nama>.http` secara otomatis.                        |
+| `npm run openapi:generate`        | Membangun aplikasi dan mengekspor kontrak `docs/openapi.json` untuk Next.js BFF.                     |
+| `npm run error-catalog:export`    | Mengekspor katalog 22 error code & 8 event code ke `docs/error-catalog.json` untuk frontend/CI.      |
 
 ---
 
@@ -323,7 +316,7 @@ Seluruh dokumentasi proyek disusun dalam Bahasa Indonesia:
 3. **[Katalog Error Code Resmi](./src/common/errors/error-catalog.md)** — Daftar 22 kode error stabil `PREFIX-NNN`, HTTP status, dan aturan penggunaannya.
 4. **[Panduan Logging Terpusat & Error Handling](./docs/logging-dan-error-handling.md)** — Format log Pino JSON, alur Correlation ID / Request ID / Reference ID, aturan redaction, event code BE-L6, dan alur diagnosis bug.
 5. **[Katalog Permission RBAC](./docs/permission-catalog.md)** — Daftar seluruh permission key, pemakaian `@RequirePermissions`, dan cara menambah permission baru.
-6. **[Panduan Deployment & Production Readiness (V1.4)](./docs/deployment-dan-operasi.md)** — Topologi VPS + Docker Compose + Caddy + Managed PostgreSQL, pemisahan role DB, manajemen secret, migrasi aman, dan Go-Live checklist.
+6. **[Panduan Deployment & Production Readiness (V1.4)](./docs/deployment-dan-operasi.md)** — Topologi VPS (Node.js + systemd/PM2 + Caddy) + Managed PostgreSQL, pemisahan role DB, manajemen secret, migrasi aman, dan Go-Live checklist.
 7. **[Runbook Operasional & Keamanan Minimum](./docs/runbooks.md)** — Prosedur penanganan insiden (API down, DB unavailable, kebocoran kredensial, dugaan cross-tenant exposure, backup/restore).
 
 ---

@@ -16,7 +16,7 @@ Caddy Reverse Proxy (satu-satunya pintu publik :80/:443)
    │
    ▼
 Next.js BFF (:3000 — server-side session store di DB app_sessions)
-   │  Jaringan Docker Privat (http://api:3001)
+   │  Jaringan Privat / Loopback (http://127.0.0.1:3001)
    │  + Header X-Service-Identity + Bearer Access Token + X-Tenant-ID + X-Correlation-ID
    ▼
 NestJS Modular Monolith API (:3001 — TANPA port publik)
@@ -85,11 +85,11 @@ NestJS Modular Monolith API (:3001 — TANPA port publik)
 
 Sesuai Part 3 (P6) & Part 4 (SaaS-BE12), jangan menambahkan teknologi berikut sebelum pemicu nyatanya terukur:
 
-| Komponen                                 | Tambahkan Hanya Jika...                                                                                  | Belum Perlu Jika...                                                                  |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| **Redis**                                | Beban session/rate-limit/cache antar banyak replica membebani PostgreSQL atau ada kebutuhan queue Redis. | Satu instance VPS + PostgreSQL shared session store masih mencukupi.                 |
-| **Queue / Worker (BullMQ)**              | Ada export laporan besar, batch processing, atau email/notifikasi panjang yang butuh retry & progress.   | Operasi selesai cepat dalam request HTTP normal.                                     |
-| **Read Replica PostgreSQL**              | Beban read membebani primary setelah optimasi query, index, dan pooling selesai dilakukan.               | Primary PostgreSQL masih jauh di bawah batas CPU/IOPS.                               |
-| **PostgreSQL RLS**                       | Dibutuhkan defense-in-depth tambahan dan transaksi + pooling sudah siap memakai `SET LOCAL`.             | Tahap awal yang belum menguji reset variabel koneksi pool.                           |
-| **ELK / Loki / OpenTelemetry Collector** | Pencarian log lintas banyak host/worker atau distributed tracing sudah menyulitkan debugging.            | Satu backend dengan Pino JSON stdout + rotasi Docker + correlation ID sudah memadai. |
-| **Microservices / Kubernetes**           | Tim, skala, atau siklus deploy antar domain benar-benar butuh dipisah independen.                        | Satu NestJS modular monolith di Docker Compose masih mudah dikelola.                 |
+| Komponen                                 | Tambahkan Hanya Jika...                                                                                  | Belum Perlu Jika...                                                                                 |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| **Redis**                                | Beban session/rate-limit/cache antar banyak replica membebani PostgreSQL atau ada kebutuhan queue Redis. | Satu instance VPS + PostgreSQL shared session store masih mencukupi.                                |
+| **Queue / Worker (BullMQ)**              | Ada export laporan besar, batch processing, atau email/notifikasi panjang yang butuh retry & progress.   | Operasi selesai cepat dalam request HTTP normal.                                                    |
+| **Read Replica PostgreSQL**              | Beban read membebani primary setelah optimasi query, index, dan pooling selesai dilakukan.               | Primary PostgreSQL masih jauh di bawah batas CPU/IOPS.                                              |
+| **PostgreSQL RLS**                       | Dibutuhkan defense-in-depth tambahan dan transaksi + pooling sudah siap memakai `SET LOCAL`.             | Tahap awal yang belum menguji reset variabel koneksi pool.                                          |
+| **ELK / Loki / OpenTelemetry Collector** | Pencarian log lintas banyak host/worker atau distributed tracing sudah menyulitkan debugging.            | Satu backend dengan Pino JSON stdout + rotasi log host (`journald`) + correlation ID sudah memadai. |
+| **Microservices / Kubernetes**           | Tim, skala, atau siklus deploy antar domain benar-benar butuh dipisah independen.                        | Satu NestJS modular monolith di satu VPS masih mudah dikelola.                                      |

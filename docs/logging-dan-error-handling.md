@@ -8,7 +8,7 @@
 
 Seluruh modul backend **wajib** memakai satu logger terpusat yaitu [`AppLoggerService`](../src/common/logging/app-logger.service.ts) (di-export secara global oleh `LoggerModule`). Jangan membuat instance logger baru atau memakai `console.log` di modul bisnis.
 
-- **Format Output**: Structured JSON ke `stdout`/`stderr` agar dikumpulkan oleh Docker / host / cloud logging. Jangan menulis file log lokal sebagai satu-satunya penyimpanan.
+- **Format Output**: Structured JSON ke `stdout`/`stderr` agar dikumpulkan oleh `systemd-journald` / host / cloud logging. Jangan menulis file log lokal sebagai satu-satunya penyimpanan.
 - **Aturan Level Log**:
   - `debug`: Hanya untuk lokal/development (otomatis ditolak oleh validasi env jika diaktifkan di `production`).
   - `info`: Event operasional normal dan ringkasan HTTP request yang sukses.

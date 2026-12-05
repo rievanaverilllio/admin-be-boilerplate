@@ -22,8 +22,6 @@
     "prisma:migrate:dev": "prisma migrate dev",
     "prisma:migrate:deploy": "prisma migrate deploy",
     "prisma:seed": "node prisma/seed.mjs",
-    "db:dev:up": "docker compose -f compose.dev.yaml up -d",
-    "db:dev:down": "docker compose -f compose.dev.yaml down",
     "module:create": "node scripts/create-module.mjs",
     "openapi:generate": "npm run build && node scripts/generate-openapi.mjs",
     "error-catalog:export": "npm run build && node scripts/export-error-catalog.mjs",
