@@ -82,4 +82,4 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Build immutable Docker image (no push on PR)
-        run: docker build --tag admin-be-boilerplate:${{ github.sha }} .
+        run: docker build --progress=plain --tag admin-be-boilerplate:${{ github.sha }} .
