@@ -21,15 +21,15 @@ Next.js BFF (:3000 — server-side session store di DB app_sessions)
    ▼
 NestJS Modular Monolith API (:3001 — TANPA port publik)
    ├── CorrelationIdMiddleware (validasi/buat req_xxx & api_xxx)
-   ├── Helmet & CORS ketat (nonaktif jika hanya BFF)
+   ├── Helmet, CORS ketat (nonaktif jika hanya BFF), & batas payload body 100kb (+ rawBody)
    ├── AppThrottlerGuard (rate limit -> 429 API-002)
-   ├── ServiceIdentityGuard (verifikasi caller BFF)
-   ├── JwtAuthGuard (default-deny; cek alg allowlist, iss, aud, exp, nbf, user ACTIVE)
-   ├── TenantContextGuard (verifikasi TenantMembership & status Tenant ACTIVE di DB)
+   ├── ServiceIdentityGuard (verifikasi caller BFF untuk seluruh route non-PUBLIC, termasuk /auth/login & /health/ready)
+   ├── JwtAuthGuard (default-deny; alg allowlist, iss, aud, exp, nbf, cek paralel user ACTIVE + sesi aktif -> 401 AUTH-003 bila dicabut)
+   ├── TenantContextGuard (verifikasi TenantMembership & status Tenant ACTIVE di DB dengan select ketat)
    ├── PermissionsGuard (fail-closed RBAC -> 403 AUTH-004)
    ├── Global ValidationPipe (whitelist + forbidNonWhitelisted -> 422 API-001)
    ├── Controllers -> Application Services -> Prisma (scoping tenantId) -> AuditService
-   ├── HttpLoggingInterceptor (1 log summary per request, route template saja)
+   ├── HttpLoggingInterceptor (fast-path logAccess, 1 log summary per request, route template saja)
    ├── ResponseEnvelopeInterceptor ({ success: true, data, meta })
    └── GlobalExceptionFilter ({ success: false, error: { code, message, reference_id }, meta })
          │
@@ -65,7 +65,7 @@ NestJS Modular Monolith API (:3001 — TANPA port publik)
 
 - **Konteks**: Sistem merupakan satu aplikasi SaaS yang melayani banyak tenant dengan kebutuhan isolasi data ketat, integritas relasional, migrasi terkontrol, dan efisiensi biaya operasional sejak tahap peluncuran.
 - **Keputusan**:
-  - Menggunakan **Managed PostgreSQL** + **Prisma ORM** + model **Shared Schema dengan kolom `tenant_id NOT NULL`** pada seluruh tabel tenant-owned.
+  - Menggunakan **Managed PostgreSQL** + **Prisma ORM** (dipin pada versi stabil `6.12.0` dengan `0` production audit vulnerabilities) + model **Shared Schema dengan kolom `tenant_id NOT NULL`** pada seluruh tabel tenant-owned.
   - Database bisnis (`app_business`, diakses oleh NestJS melalui role `app_runtime`) **dipisahkan** dari database session (`app_sessions`, diakses oleh Next.js BFF melalui role `session_runtime`).
   - Integritas lintas tenant ditegakkan di dua lapis:
     1. **Lapisan Aplikasi**: `TenantContextGuard` memverifikasi `TenantMembership` di DB; setiap query service wajib memfilter `tenantId` dari konteks terverifikasi; akses lintas tenant mengembalikan `404 TENANT-003`.
@@ -93,3 +93,29 @@ Sesuai Part 3 (P6) & Part 4 (SaaS-BE12), jangan menambahkan teknologi berikut se
 | **PostgreSQL RLS**                       | Dibutuhkan defense-in-depth tambahan dan transaksi + pooling sudah siap memakai `SET LOCAL`.             | Tahap awal yang belum menguji reset variabel koneksi pool.                                          |
 | **ELK / Loki / OpenTelemetry Collector** | Pencarian log lintas banyak host/worker atau distributed tracing sudah menyulitkan debugging.            | Satu backend dengan Pino JSON stdout + rotasi log host (`journald`) + correlation ID sudah memadai. |
 | **Microservices / Kubernetes**           | Tim, skala, atau siklus deploy antar domain benar-benar butuh dipisah independen.                        | Satu NestJS modular monolith di satu VPS masih mudah dikelola.                                      |
+
+---
+
+## 5. Optimasi Performa _Hot-Path_ Bawaan
+
+Untuk menjaga latency API tetap rendah tanpa melanggar prinsip anti-overengineering (tanpa Redis/cache yang berisiko _stale permission_), boilerplate ini sudah menerapkan optimasi _hot-path_ berikut:
+
+1. **Memoization Kunci JWT (`AuthTokenService`)**: Kunci `CryptoKey` (asimetris) / `Uint8Array` (simetris) di-import sekali pada singleton service, bukan di-parse ulang di setiap request.
+2. **Paralelisasi Guard + Index Komposit Sesi (`JwtAuthGuard`)**: Query status user dan pengecekan sesi aktif (`refresh_tokens`) berjalan paralel via `Promise.all` (memangkas 1 DB round-trip per request) dengan dukungan composite index `@@index([familyId, userId, revokedAt, expiresAt])`.
+3. **Eliminasi Over-Fetching (`MembershipsService`)**: Resolusi tenant menggunakan `select` ketat (tidak menarik kolom JSON `tenant.settings` di setiap request).
+4. **Index Paginasi Terurut `DESC`**: Tabel `projects`, `tenant_memberships`, dan `audit_events` memiliki composite index berawalan `tenantId` dengan urutan `DESC` agar query paginasi langsung dibaca dari index tanpa _in-memory sort_.
+5. **Logging Zero-Waste (`AppLoggerService` & `HttpLoggingInterceptor`)**: Short-circuit `isLevelEnabled(...)` sebelum redaction, single compiled `RegExp` di `log-redaction.ts`, dan fast-path `logAccess(...)` untuk field access log yang sudah allowlisted.
+6. **Optimistic Update Hemat Round-Trip (`ProjectsService.update`)**: Langsung menjalankan `updateMany` bersyarat `version` (2 DB RTT pada jalur sukses, bukan 3).
+
+---
+
+## 5. Optimasi Performa _Hot-Path_ Bawaan
+
+Untuk menjaga latency API tetap rendah tanpa melanggar prinsip anti-overengineering (tanpa Redis/cache yang berisiko _stale permission_), boilerplate ini sudah menerapkan optimasi _hot-path_ berikut:
+
+1. **Memoization Kunci JWT (`AuthTokenService`)**: Kunci `CryptoKey` (asimetris) / `Uint8Array` (simetris) di-import sekali pada singleton service, bukan di-parse ulang di setiap request.
+2. **Paralelisasi Guard + Index Komposit Sesi (`JwtAuthGuard`)**: Query status user dan pengecekan sesi aktif (`refresh_tokens`) berjalan paralel via `Promise.all` (memangkas 1 DB round-trip per request) dengan dukungan composite index `@@index([familyId, userId, revokedAt, expiresAt])`.
+3. **Eliminasi Over-Fetching (`MembershipsService`)**: Resolusi tenant menggunakan `select` ketat (tidak menarik kolom JSON `tenant.settings` di setiap request).
+4. **Index Paginasi Terurut `DESC`**: Tabel `projects`, `tenant_memberships`, dan `audit_events` memiliki composite index berawalan `tenantId` dengan urutan `DESC` agar query paginasi langsung dibaca dari index tanpa _in-memory sort_.
+5. **Logging Zero-Waste (`AppLoggerService` & `HttpLoggingInterceptor`)**: Short-circuit `isLevelEnabled(...)` sebelum redaction, single compiled `RegExp` di `log-redaction.ts`, dan fast-path `logAccess(...)` untuk field access log yang sudah allowlisted.
+6. **Optimistic Update Hemat Round-Trip (`ProjectsService.update`)**: Langsung menjalankan `updateMany` bersyarat `version` (2 DB RTT pada jalur sukses, bukan 3).

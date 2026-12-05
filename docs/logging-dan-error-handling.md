@@ -15,9 +15,10 @@ Seluruh modul backend **wajib** memakai satu logger terpusat yaitu [`AppLoggerSe
   - `warn`: Penolakan yang diharapkan (kredensial salah, akses tenant ditolak, validasi gagal, rate limit).
   - `error`: Kegagalan internal/upstream/database yang membutuhkan perhatian operator.
   - `fatal`: Kegagalan konfigurasi/startup kritis (`SYS-002`).
-- **Log Sekali di Boundary**:
-  - Request sukses dicatat **sekali** oleh [`HttpLoggingInterceptor`](../src/common/logging/http-logging.interceptor.ts).
+- **Log Sekali di Boundary (dan Hemat CPU)**:
+  - Request sukses dicatat **sekali** oleh [`HttpLoggingInterceptor`](../src/common/logging/http-logging.interceptor.ts) melalui jalur cepat `logger.logAccess(...)` (tanpa deep-clone/regex scan berulang karena seluruh field access log sudah allowlisted & ter-pseudonimkan).
   - Request gagal/exception dicatat **sekali** oleh [`GlobalExceptionFilter`](../src/common/errors/global-exception.filter.ts).
+  - `AppLoggerService` melakukan short-circuit `isLevelEnabled(...)` sebelum menjalankan `redactLogData()` jika level log sedang nonaktif.
   - **Jangan** mencatat ulang exception yang sama di repository, service, controller, dan filter.
 
 ---
@@ -98,6 +99,12 @@ throw new AppException({
 ```
 
 Daftar lengkap 22 kode error dapat dilihat di [`src/common/errors/error-catalog.md`](../src/common/errors/error-catalog.md). Untuk sinkronisasi otomatis dengan frontend Next.js BFF di CI, jalankan `npm run error-catalog:export` yang menghasilkan [`docs/error-catalog.json`](./error-catalog.json).
+
+### Mengapa Beberapa Kode Memiliki `httpStatus` yang Sama & Cara Membedakan `message`
+
+- **`httpStatus`** (`401`, `403`, `409`, `503`) menjelaskan kategori protokol HTTP, sedangkan **`error.code`** (`AUTH-001` vs `AUTH-003`, `TENANT-002` vs `TENANT-004`) menentukan penyebab domain & tindakan spesifik di frontend.
+- Setiap kode di `error-codes.ts` memiliki `defaultMessage` unik masing-masing. Untuk kode generik seperti `BIZ-001`, service dapat mengisi `message` khusus konteks yang tetap aman bagi pengguna.
+- **Aturan untuk Frontend (Next.js)**: Selalu bedakan alur UI berdasarkan **`response.error.code`**, bukan berdasarkan `httpStatus` atau teks `message`. Tampilkan `error.message` (atau terjemahan UI berdasarkan `error.code`) beserta `error.reference_id` untuk kebutuhan tiket support.
 
 ---
 

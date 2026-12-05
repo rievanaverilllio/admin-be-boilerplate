@@ -24,10 +24,16 @@ Dirancang mengikuti spesifikasi **Backend Boilerplate V1.4.1** dengan pendekatan
 ## 1. Gambaran Umum & Fitur Utama
 
 - **Arsitektur Modular Monolith yang Terpisah Rapi (`src/modules/*`)**: Setiap domain bisnis (`auth`, `users`, `tenants`, `memberships`, `roles`, `permissions`, `audit`, `projects`) terisolasi dalam folder modulnya masing-masing dengan sub-folder seragam (`controllers/`, `services/`, `dto/`, `<modul>.module.ts`) agar mudah dirawat oleh tim.
-- **Keamanan Default-Deny pada Seluruh Endpoint**:
+- **Keamanan Default-Deny & Hardening Menyeluruh**:
   - Semua route dilindungi secara otomatis oleh pipeline guard global:
     `Rate Limit` → `Service Identity (BFF)` → `JWT Authentication` → `Tenant Context Resolver` → `RBAC Permissions` → `DTO ValidationPipe`.
-  - Route publik harus ditandai secara eksplisit dengan `@Public()`.
+  - `ServiceIdentityGuard` melindungi seluruh endpoint internal (termasuk `/auth/login`, `/auth/refresh`, `/health/ready`); hanya `@EndpointClass('PUBLIC')` seperti `/health/live` yang dilewati.
+  - Login memakai **Argon2id** + _dummy hash_ anti timing-attack, rotasi refresh token dengan deteksi reuse (`BE-SEC-14`), dan **pencabutan sesi instan** (`401 AUTH-003`) saat logout/revoke.
+  - Proteksi payload body eksplisit `100kb` (`413 FILE-001`) + `rawBody: true`, proteksi SSRF (`OutboundHttpClient`), verifikasi Webhook `HMAC-SHA256` (`BE-SEC-11`), `@IdempotencyKey`, dan blokir secret default/placeholder di production (`SYS-002`).
+- **Performa _Hot-Path_ Teroptimasi**:
+  - Kunci JWT (`CryptoKey`/`Uint8Array`) di-memoize sekali di memori, pengecekan user & sesi di `JwtAuthGuard` berjalan paralel (`Promise.all`), query guard memakai `select` ketat (tanpa over-fetch kolom JSON), index komposit `DESC` untuk paginasi, serta fast-path `logAccess` tanpa regex scan berulang.
+- **Standar Kode Seragam untuk Kerja Tim**:
+  - Dilengkapi `.editorconfig`, `.prettierrc`, `.prettierignore`, `.vscode/settings.json` (_Format on Save_), **Husky + `lint-staged`** (auto-format saat `git commit`), dan pipeline CI GitHub Actions (`.github/workflows/ci.yml`).
 - **Isolasi Multi-Tenant Sejak Tabel Pertama**:
   - Satu PostgreSQL shared schema dengan `tenant_id NOT NULL`, composite foreign key lintas tabel (`(role_id, tenant_id)`), dan query wajib tersaring oleh `tenantId` hasil verifikasi server (bukan dari body request).
   - Akses lintas tenant dikembalikan sebagai `404` (`TENANT-003`) untuk mencegah resource enumeration.
@@ -88,23 +94,23 @@ Setelah server berjalan di mode development:
 
 Aplikasi memvalidasi seluruh environment variable saat startup melalui [validation.schema.ts](./src/config/validation.schema.ts). Jika ada variabel wajib yang kosong atau tidak valid, aplikasi akan langsung berhenti secara aman dengan log `FATAL` berlabel `SYS-002`.
 
-| Variabel                                           | Wajib          | Default                              | Penjelasan                                                                       |
-| -------------------------------------------------- | -------------- | ------------------------------------ | -------------------------------------------------------------------------------- |
-| `NODE_ENV`                                         | Tidak          | `development`                        | `development`, `test`, `staging`, atau `production`.                             |
-| `PORT`                                             | Tidak          | `3001`                               | Port internal NestJS (sesuai topologi V1.4 `api:3001`).                          |
-| `SERVICE_NAME`                                     | Tidak          | `admin-api`                          | Nama service yang ditulis pada setiap baris log JSON.                            |
-| `RELEASE_VERSION`                                  | Tidak          | `0.0.1`                              | Versi rilis / commit SHA untuk korelasi log saat insiden.                        |
-| `LOG_LEVEL`                                        | Tidak          | `info`                               | `fatal`, `error`, `warn`, `info`, atau `debug` (`debug` dilarang di production). |
-| `DATABASE_URL`                                     | **Ya**         | —                                    | Connection string PostgreSQL untuk database bisnis (`app_business`).             |
-| `JWT_ALGORITHM`                                    | Tidak          | `HS256`                              | Allowlist: `HS256`, `RS256`, `ES256`, atau `EdDSA` (tidak boleh `none`).         |
-| `JWT_ACCESS_SECRET`                                | Jika `HS256`   | —                                    | Secret minimal 32 karakter untuk signing JWT lokal/simetris.                     |
-| `JWT_ACCESS_PRIVATE_KEY` / `JWT_ACCESS_PUBLIC_KEY` | Jika asimetris | —                                    | Kunci PEM PKCS8/SPKI untuk `RS256` / `ES256` / `EdDSA`.                          |
-| `JWT_ISSUER` / `JWT_AUDIENCE`                      | Tidak          | `admin-be-boilerplate` / `admin-bff` | Divalidasi ketat pada setiap access token.                                       |
-| `REQUIRE_BFF_SERVICE_IDENTITY`                     | Tidak          | `true` di prod, `false` di dev       | Mengaktifkan verifikasi header `x-service-identity` dari Next.js BFF.            |
-| `BFF_SERVICE_IDENTITY_SECRET`                      | Jika aktif     | —                                    | Secret minimal 32 karakter untuk otentikasi workload BFF.                        |
-| `CORS_ALLOWED_ORIGINS`                             | Tidak          | `""` (nonaktif)                      | Daftar exact origin dipisah koma. Wildcard `*` selalu ditolak.                   |
-| `LOG_PSEUDONYM_SECRET`                             | Tidak          | Dev key                              | Secret HMAC (min. 16 karakter) untuk membuat `tenant_ref` & `actor_ref`.         |
-| `OUTBOUND_HOST_ALLOWLIST`                          | Tidak          | `""`                                 | Daftar hostname eksternal yang diizinkan oleh SSRF guard.                        |
+| Variabel                                           | Wajib          | Default                              | Penjelasan                                                                                                      |
+| -------------------------------------------------- | -------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`                                         | Tidak          | `development`                        | `development`, `test`, `staging`, atau `production`.                                                            |
+| `PORT`                                             | Tidak          | `3001`                               | Port internal NestJS (sesuai topologi V1.4 `api:3001`).                                                         |
+| `SERVICE_NAME`                                     | Tidak          | `admin-api`                          | Nama service yang ditulis pada setiap baris log JSON.                                                           |
+| `RELEASE_VERSION`                                  | Tidak          | `0.0.1`                              | Versi rilis / commit SHA untuk korelasi log saat insiden.                                                       |
+| `LOG_LEVEL`                                        | Tidak          | `info`                               | `fatal`, `error`, `warn`, `info`, atau `debug` (`debug` dilarang di production).                                |
+| `DATABASE_URL`                                     | **Ya**         | —                                    | Connection string PostgreSQL untuk database bisnis (`app_business`).                                            |
+| `JWT_ALGORITHM`                                    | Tidak          | `HS256`                              | Allowlist: `HS256`, `RS256`, `ES256`, atau `EdDSA` (tidak boleh `none`).                                        |
+| `JWT_ACCESS_SECRET`                                | Jika `HS256`   | —                                    | Secret minimal 32 karakter untuk signing JWT lokal/simetris.                                                    |
+| `JWT_ACCESS_PRIVATE_KEY` / `JWT_ACCESS_PUBLIC_KEY` | Jika asimetris | —                                    | Kunci PEM PKCS8/SPKI untuk `RS256` / `ES256` / `EdDSA`.                                                         |
+| `JWT_ISSUER` / `JWT_AUDIENCE`                      | Tidak          | `admin-be-boilerplate` / `admin-bff` | Divalidasi ketat pada setiap access token.                                                                      |
+| `REQUIRE_BFF_SERVICE_IDENTITY`                     | Tidak          | `true` di prod, `false` di dev       | Mengaktifkan verifikasi header `x-service-identity` dari Next.js BFF.                                           |
+| `BFF_SERVICE_IDENTITY_SECRET`                      | Jika aktif     | —                                    | Secret minimal 32 karakter untuk otentikasi workload BFF.                                                       |
+| `CORS_ALLOWED_ORIGINS`                             | Tidak          | `""` (nonaktif)                      | Daftar exact origin dipisah koma. Wildcard `*` selalu ditolak.                                                  |
+| `LOG_PSEUDONYM_SECRET`                             | Wajib di prod  | Dev key (lokal saja)                 | Secret HMAC (min. 16 karakter) untuk `tenant_ref`/`actor_ref`; nilai default/placeholder ditolak di production. |
+| `OUTBOUND_HOST_ALLOWLIST`                          | Tidak          | `""`                                 | Daftar hostname eksternal yang diizinkan oleh SSRF guard.                                                       |
 
 Lihat contoh lengkap pada [.env.example](./.env.example).
 
@@ -118,8 +124,15 @@ Setiap modul bisnis ditempatkan secara terpisah di `src/modules/<nama-modul>/` d
 admin-be-boilerplate/
 ├── .github/
 │   └── workflows/ci.yml               # Pipeline CI quality gate (format, typecheck, lint, test, e2e, build, audit)
+├── .husky/
+│   └── pre-commit                     # Git pre-commit hook (npx lint-staged -> auto-format Prettier)
+├── .vscode/
+│   ├── settings.json                  # Format on Save otomatis dengan Prettier & LF line ending
+│   └── extensions.json                # Rekomendasi ekstensi tim (Prettier, Oxc, Prisma, REST Client, EditorConfig)
+├── .editorconfig                      # Standar indentasi (2 spasi) & LF lintas editor/OS
+├── .prettierrc & .prettierignore      # Aturan format kode konsisten & pengecualian artifact
 ├── prisma/
-│   ├── schema.prisma                  # Skema PostgreSQL multi-tenant (shared schema + tenant_id)
+│   ├── schema.prisma                  # Skema PostgreSQL multi-tenant (shared schema + tenant_id + index DESC)
 │   └── seed.mjs                       # Seed idempotent data sintetis lokal (cocok dengan http/api.http)
 ├── deploy/
 │   └── Caddyfile                      # Konfigurasi reverse proxy publik hanya ke Next.js BFF
@@ -128,16 +141,18 @@ admin-be-boilerplate/
 │   ├── _template-modul.http           # Template copy-paste hit API untuk modul baru
 │   └── README.md                      # Panduan penggunaan koleksi .http & import Postman/Bruno
 ├── docs/                              # Seluruh dokumentasi teknis & operasional (Bahasa Indonesia)
-│   ├── architecture.md                # Arsitektur, request lifecycle, trust boundary & ADR-BE-001
+│   ├── architecture.md                # Arsitektur, request lifecycle, optimasi performa & ADR-BE-001
 │   ├── panduan-membuat-modul-baru.md  # Panduan langkah-demi-langkah + contoh membuat modul baru
 │   ├── permission-catalog.md          # Katalog permission RBAC & cara pemakaiannya
 │   ├── logging-dan-error-handling.md  # Standar Pino JSON, correlation/reference ID & redaction
-│   ├── deployment-dan-operasi.md      # Panduan deployment VPS, Managed PostgreSQL & Go-Live gate
+│   ├── deployment-dan-operasi.md      # Panduan deployment VPS non-Docker, Managed PostgreSQL & Go-Live gate
 │   ├── runbooks.md                    # Runbook penanganan insiden & pemulihan operasional
-│   └── openapi.json                   # Kontrak OpenAPI 3.0 hasil generate untuk Next.js BFF
+│   ├── openapi.json                   # Kontrak OpenAPI 3.0 hasil generate untuk Next.js BFF
+│   └── error-catalog.json             # Katalog 22 error code & 8 event code JSON untuk sinkronisasi FE/CI
 ├── scripts/
 │   ├── create-module.mjs              # Generator CLI modul baru fleksibel (npm run module:create)
-│   └── generate-openapi.mjs           # Script ekspor kontrak OpenAPI
+│   ├── generate-openapi.mjs           # Script ekspor kontrak OpenAPI
+│   └── export-error-catalog.mjs       # Script ekspor katalog error code JSON
 ├── src/
 │   ├── main.ts                        # Entrypoint bootstrap aplikasi
 │   ├── app.module.ts                  # Root module & registrasi global guard/interceptor/filter
@@ -323,7 +338,8 @@ Seluruh dokumentasi proyek disusun dalam Bahasa Indonesia:
 
 ## 10. Troubleshooting Umum
 
-- **Aplikasi gagal start dengan `[SYS-002]`**: Periksa pesan JSON di stderr — biasanya `DATABASE_URL` belum diisi, `JWT_ACCESS_SECRET` kurang dari 32 karakter, `CORS_ALLOWED_ORIGINS` mengandung `*`, atau `LOG_LEVEL=debug` dipakai saat `NODE_ENV=production`.
-- **Error `AUTH-002` pada setiap request lokal**: Pastikan Anda mengirim header `Authorization: Bearer <token>`. Jika `REQUIRE_BFF_SERVICE_IDENTITY=true`, sertakan juga header `x-service-identity: <BFF_SERVICE_IDENTITY_SECRET>`.
+- **Aplikasi gagal start dengan `[SYS-002]`**: Periksa pesan JSON di stderr — biasanya `DATABASE_URL` belum diisi, `JWT_ACCESS_SECRET` kurang dari 32 karakter, `CORS_ALLOWED_ORIGINS` mengandung `*`, `LOG_LEVEL=debug` dipakai di production, atau `LOG_PSEUDONYM_SECRET`/secret masih berisi nilai default/placeholder `CHANGE_ME` di production.
+- **Error `AUTH-002` atau `AUTH-003` pada request lokal**: Pastikan header `Authorization: Bearer <token>` valid dan sesi belum di-logout (pencabutan sesi berlaku instan dengan `AUTH-003`). Jika `REQUIRE_BFF_SERVICE_IDENTITY=true`, sertakan juga `x-service-identity` termasuk pada `/auth/login`, `/auth/refresh`, dan `/health/ready`.
+- **Error `413 FILE-001` pada request JSON**: Ukuran body melebihi batas bawaan `100kb` (proteksi DoS pada `configure-app.ts`).
 - **Error `TENANT-001` atau `TENANT-002`**: Endpoint tenant-scoped memerlukan header `x-tenant-id: <uuid-tenant>` yang valid dan user harus berstatus `ACTIVE` di tabel `tenant_memberships` dengan tenant berstatus `ACTIVE`.
 - **Error `Cannot find native binding` saat menjalankan `npm run lint` (Windows)**: Bug optional dependencies npm (`npm/cli#4828`). Solusi: hapus `node_modules` dan `package-lock.json`, lalu jalankan ulang `npm install`.
