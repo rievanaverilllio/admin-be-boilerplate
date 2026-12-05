@@ -83,3 +83,7 @@ jobs:
 
       - name: Build immutable Docker image (no push on PR)
         run: docker build --progress=plain --tag admin-be-boilerplate:${{ github.sha }} .
+
+      - name: Verify non-root runtime image imports (Prisma + Argon2 + dist)
+        run: |
+          docker run --rm --entrypoint node admin-be-boilerplate:${{ github.sha }} -e "Promise.all([import('./dist/common/errors/error-codes.js'), import('argon2'), import('@prisma/client')]).then(() => console.log('RUNTIME_IMPORTS_OK'))"

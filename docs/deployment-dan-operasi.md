@@ -30,7 +30,7 @@ Next.js BFF (:3000) [jaringan: edge, app — tanpa host port publik]
 
 ## 2. File Konfigurasi Deployment yang Tersedia
 
-- [`Dockerfile`](../Dockerfile): Multi-stage build memakai base image Node LTS yang dipin (`node:20.19.2-alpine`), menghapus devDependencies di stage runtime, berjalan sebagai user non-root `nestjs`, dan menyediakan `HEALTHCHECK` ke `/health/live`.
+- [`Dockerfile`](../Dockerfile): Multi-stage build memakai base image Node LTS yang dipin (`node:20.19.2-bookworm-slim`), menghapus devDependencies di stage runtime, berjalan sebagai user non-root `nestjs`, dan menyediakan `HEALTHCHECK` ke `/health/live`.
 - [`deploy/compose.yaml`](../deploy/compose.yaml):
   - Hanya `caddy` yang mem-publish port `80:80` dan `443:443`.
   - Container `api` berada di jaringan `app` (`internal: true`), memakai `read_only: true`, `cap_drop: [ALL]`, `no-new-privileges:true`, dan rotasi log JSON (`max-size: 20m`, `max-file: 5`).
