@@ -1,0 +1,25 @@
+# Local development ONLY — JANGAN digunakan untuk production!
+# Untuk production gunakan deploy/compose.yaml + Managed PostgreSQL.
+# Jalankan: docker compose -f compose.dev.yaml up -d
+
+services:
+  postgres-dev:
+    image: postgres:16.8-alpine
+    container_name: admin-be-postgres-dev
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: app_runtime
+      POSTGRES_PASSWORD: local_dev_password_only
+      POSTGRES_DB: app_business
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - postgres_dev_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U app_runtime -d app_business']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres_dev_data:

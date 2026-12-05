@@ -1,0 +1,247 @@
+### ============================================================================
+### Koleksi Request API Bawaan (VS Code REST Client / JetBrains HTTP Client)
+### ============================================================================
+### Cara pakai di VS Code:
+###   1. Instal ekstensi "REST Client" (humao.rest-client).
+###   2. Jalankan backend lokal: `npm run start:dev`.
+###   3. Sesuaikan variabel di bawah, lalu klik "Send Request" di atas tiap blok.
+###   4. Login sekali — variabel @accessToken dan @refreshToken terisi otomatis!
+### ============================================================================
+
+@baseUrl = http://localhost:3001
+@apiPrefix = {{baseUrl}}/api/v1
+
+# Isi jika REQUIRE_BFF_SERVICE_IDENTITY=true di .env
+@serviceIdentity = CHANGE_ME_AT_LEAST_32_CHARS_BFF_SERVICE_SECRET
+
+# Hint tenant aktif (UUID tenant yang valid di database)
+@tenantId = 11111111-1111-4111-8111-111111111111
+
+# Correlation ID lintas service (opsional — jika kosong, backend buat req_<ULID>)
+@correlationId = req_01JLOCALTESTCORRELATION001
+
+# Kredensial user lokal (sesuaikan dengan seed lokal Anda)
+@email = admin@acme.test
+@password = StrongPass123!
+
+# ID contoh untuk operasi detail/update/delete
+@projectId = dddddddd-dddd-4ddd-8ddd-dddddddddddd
+@userId = aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa
+@roleId = 44444444-4444-4444-8444-444444444444
+
+### ----------------------------------------------------------------------------
+### 1. HEALTH PROBES (Tanpa /api/v1)
+### ----------------------------------------------------------------------------
+
+### Liveness probe (publik, ringan, tanpa query DB)
+GET {{baseUrl}}/health/live
+X-Correlation-ID: {{correlationId}}
+
+### Readiness probe (internal, cek koneksi PostgreSQL)
+GET {{baseUrl}}/health/ready
+X-Correlation-ID: {{correlationId}}
+
+### ----------------------------------------------------------------------------
+### 2. AUTHENTICATION (Login -> Refresh -> Logout)
+### ----------------------------------------------------------------------------
+
+### Login (otomatis menyimpan accessToken & refreshToken untuk request berikutnya)
+# @name loginRequest
+POST {{apiPrefix}}/auth/login
+Content-Type: application/json
+X-Service-Identity: {{serviceIdentity}}
+X-Correlation-ID: {{correlationId}}
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}",
+  "tenantId": "{{tenantId}}"
+}
+
+###
+@accessToken = {{loginRequest.response.body.data.accessToken}}
+@refreshToken = {{loginRequest.response.body.data.refreshToken}}
+
+### Refresh token (rotasi token + deteksi reuse BE-SEC-14)
+# @name refreshRequest
+POST {{apiPrefix}}/auth/refresh
+Content-Type: application/json
+X-Service-Identity: {{serviceIdentity}}
+X-Correlation-ID: {{correlationId}}
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
+
+### Logout (mencabut seluruh token family)
+POST {{apiPrefix}}/auth/logout
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+X-Service-Identity: {{serviceIdentity}}
+X-Correlation-ID: {{correlationId}}
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
+
+### ----------------------------------------------------------------------------
+### 3. USERS, TENANTS, MEMBERSHIPS, PERMISSIONS, ROLES & AUDIT
+### ----------------------------------------------------------------------------
+
+### Profil user yang sedang login (skip tenant check)
+GET {{apiPrefix}}/users/me
+Authorization: Bearer {{accessToken}}
+X-Service-Identity: {{serviceIdentity}}
+X-Correlation-ID: {{correlationId}}
+
+### Daftar user aktif pada tenant terverifikasi (paginated)
+GET {{apiPrefix}}/users?page=1&pageSize=20
+Authorization: Bearer {{accessToken}}
+X-Service-Identity: {{serviceIdentity}}
+X-Tenant-ID: {{tenantId}}
+X-Correlation-ID: {{correlationId}}
+
+### Update profil user (mass-assignment safe: hanya fullName)
+PATCH {{apiPrefix}}/users/{{userId}}
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+X-Service-Identity: {{serviceIdentity}}
+X-Tenant-ID: {{tenantId}}
+X-Correlation-ID: {{correlationId}}
+
+{
+  "fullName": "Nama Baru Pengguna"
+}
+
+### Metadata tenant aktif hasil verifikasi server
+GET {{apiPrefix}}/tenants/current
+Authorization: Bearer {{accessToken}}
+X-Service-Identity: {{serviceIdentity}}
+X-Tenant-ID: {{tenantId}}
+X-Correlation-ID: {{correlationId}}
+
+### Daftar keanggotaan tenant milik user login
+GET {{apiPrefix}}/memberships
+Authorization: Bearer {{accessToken}}
+X-Service-Identity: {{serviceIdentity}}
+X-Correlation-ID: {{correlationId}}
+
+### Pindah tenant aktif (diverifikasi server & tercatat audit TENANT.SWITCH.SUCCESS)
+POST {{apiPrefix}}/memberships/switch
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+X-Service-Identity: {{serviceIdentity}}
+X-Correlation-ID: {{correlationId}}
+
+{
+  "tenantId": "{{tenantId}}"
+}
+
+### Permission efektif user pada tenant aktif
+GET {{apiPrefix}}/permissions/me
+Authorization: Bearer {{accessToken}}
+X-Service-Identity: {{serviceIdentity}}
+X-Tenant-ID: {{tenantId}}
+X-Correlation-ID: {{correlationId}}
+
+### Daftar role pada tenant aktif
+GET {{apiPrefix}}/roles
+Authorization: Bearer {{accessToken}}
+X-Service-Identity: {{serviceIdentity}}
+X-Tenant-ID: {{tenantId}}
+X-Correlation-ID: {{correlationId}}
+
+### Penugasan role anggota tenant (ter-audit ADMIN.PERMISSION.CHANGED)
+POST {{apiPrefix}}/roles/assignments
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+X-Service-Identity: {{serviceIdentity}}
+X-Tenant-ID: {{tenantId}}
+X-Correlation-ID: {{correlationId}}
+
+{
+  "userId": "{{userId}}",
+  "roleId": "{{roleId}}"
+}
+
+### Daftar audit trail tenant aktif (paginated)
+GET {{apiPrefix}}/audit/events?page=1&pageSize=20
+Authorization: Bearer {{accessToken}}
+X-Service-Identity: {{serviceIdentity}}
+X-Tenant-ID: {{tenantId}}
+X-Correlation-ID: {{correlationId}}
+
+### ----------------------------------------------------------------------------
+### 4. PROJECTS (Referensi CRUD Tenant-Owned)
+### ----------------------------------------------------------------------------
+
+### List projects
+GET {{apiPrefix}}/projects?page=1&pageSize=20
+Authorization: Bearer {{accessToken}}
+X-Service-Identity: {{serviceIdentity}}
+X-Tenant-ID: {{tenantId}}
+X-Correlation-ID: {{correlationId}}
+
+### Create project
+# @name createProject
+POST {{apiPrefix}}/projects
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+X-Service-Identity: {{serviceIdentity}}
+X-Tenant-ID: {{tenantId}}
+X-Correlation-ID: {{correlationId}}
+
+{
+  "name": "Project Migrasi Q4",
+  "description": "Project dalam ruang lingkup tenant aktif"
+}
+
+### Get detail project
+GET {{apiPrefix}}/projects/{{projectId}}
+Authorization: Bearer {{accessToken}}
+X-Service-Identity: {{serviceIdentity}}
+X-Tenant-ID: {{tenantId}}
+X-Correlation-ID: {{correlationId}}
+
+### Update project (sertakan version untuk optimistic locking)
+PATCH {{apiPrefix}}/projects/{{projectId}}
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+X-Service-Identity: {{serviceIdentity}}
+X-Tenant-ID: {{tenantId}}
+X-Correlation-ID: {{correlationId}}
+
+{
+  "name": "Project Migrasi Q4 (Updated)",
+  "version": 1
+}
+
+### Delete project
+DELETE {{apiPrefix}}/projects/{{projectId}}
+Authorization: Bearer {{accessToken}}
+X-Service-Identity: {{serviceIdentity}}
+X-Tenant-ID: {{tenantId}}
+X-Correlation-ID: {{correlationId}}
+
+### ----------------------------------------------------------------------------
+### 5. CONTOH NEGATIVE SECURITY TESTS (Verifikasi Manual Cepat)
+### ----------------------------------------------------------------------------
+
+### BE-SEC-01: Akses tanpa token -> HARUS 401 AUTH-002
+GET {{apiPrefix}}/projects
+X-Service-Identity: {{serviceIdentity}}
+X-Tenant-ID: {{tenantId}}
+
+### BE-SEC-06 / TEN-02: Mass assignment tenantId & role -> HARUS 422 API-001
+POST {{apiPrefix}}/projects
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+X-Service-Identity: {{serviceIdentity}}
+X-Tenant-ID: {{tenantId}}
+
+{
+  "name": "Percobaan Mass Assignment",
+  "tenantId": "22222222-2222-4222-8222-222222222222",
+  "role": "super_admin"
+}
+

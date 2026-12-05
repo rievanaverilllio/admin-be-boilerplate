@@ -1,0 +1,216 @@
+{
+  "schemaVersion": "1.4.1",
+  "sourceOfTruth": "src/common/errors/error-codes.ts",
+  "errorCodes": [
+    "AUTH-001",
+    "AUTH-002",
+    "AUTH-003",
+    "AUTH-004",
+    "TENANT-001",
+    "TENANT-002",
+    "TENANT-003",
+    "TENANT-004",
+    "API-001",
+    "API-002",
+    "API-003",
+    "API-004",
+    "DB-001",
+    "DB-002",
+    "DB-003",
+    "FILE-001",
+    "FILE-002",
+    "BIZ-001",
+    "WEB-001",
+    "WEB-002",
+    "SYS-001",
+    "SYS-002"
+  ],
+  "catalog": {
+    "AUTH-001": {
+      "code": "AUTH-001",
+      "domain": "AUTH",
+      "httpStatus": 401,
+      "logLevel": "warn",
+      "defaultMessage": "Email atau kata sandi tidak valid.",
+      "definition": "Kredensial login tidak valid"
+    },
+    "AUTH-002": {
+      "code": "AUTH-002",
+      "domain": "AUTH",
+      "httpStatus": 401,
+      "logLevel": "warn",
+      "defaultMessage": "Sesi tidak valid atau telah kedaluwarsa. Silakan masuk kembali.",
+      "definition": "Session tidak valid atau kedaluwarsa"
+    },
+    "AUTH-003": {
+      "code": "AUTH-003",
+      "domain": "AUTH",
+      "httpStatus": 401,
+      "logLevel": "info",
+      "defaultMessage": "Sesi Anda telah dicabut. Silakan masuk kembali.",
+      "definition": "Session dicabut"
+    },
+    "AUTH-004": {
+      "code": "AUTH-004",
+      "domain": "AUTH",
+      "httpStatus": 403,
+      "logLevel": "warn",
+      "defaultMessage": "Anda tidak memiliki izin untuk melakukan tindakan ini.",
+      "definition": "Permission tidak mencukupi"
+    },
+    "TENANT-001": {
+      "code": "TENANT-001",
+      "domain": "TENANT",
+      "httpStatus": 400,
+      "logLevel": "warn",
+      "defaultMessage": "Konteks tenant tidak valid atau tidak ditemukan.",
+      "definition": "Tenant context hilang/tidak valid"
+    },
+    "TENANT-002": {
+      "code": "TENANT-002",
+      "domain": "TENANT",
+      "httpStatus": 403,
+      "logLevel": "warn",
+      "defaultMessage": "Keanggotaan Anda pada tenant ini tidak aktif atau tidak ditemukan.",
+      "definition": "Membership user tidak aktif/tidak ditemukan"
+    },
+    "TENANT-003": {
+      "code": "TENANT-003",
+      "domain": "TENANT",
+      "httpStatus": 404,
+      "logLevel": "warn",
+      "defaultMessage": "Data tidak ditemukan atau Anda tidak memiliki akses ke data ini.",
+      "definition": "Akses lintas tenant ditolak"
+    },
+    "TENANT-004": {
+      "code": "TENANT-004",
+      "domain": "TENANT",
+      "httpStatus": 403,
+      "logLevel": "warn",
+      "defaultMessage": "Tenant sedang dinonaktifkan atau ditangguhkan.",
+      "definition": "Tenant suspended/nonaktif"
+    },
+    "API-001": {
+      "code": "API-001",
+      "domain": "API",
+      "httpStatus": 422,
+      "logLevel": "warn",
+      "defaultMessage": "Periksa kembali data yang dikirim.",
+      "definition": "Validasi input gagal"
+    },
+    "API-002": {
+      "code": "API-002",
+      "domain": "API",
+      "httpStatus": 429,
+      "logLevel": "warn",
+      "defaultMessage": "Terlalu banyak permintaan. Silakan coba lagi beberapa saat.",
+      "definition": "Rate limit terlampaui"
+    },
+    "API-003": {
+      "code": "API-003",
+      "domain": "API",
+      "httpStatus": 504,
+      "logLevel": "error",
+      "defaultMessage": "Layanan eksternal tidak merespons tepat waktu.",
+      "definition": "Upstream timeout"
+    },
+    "API-004": {
+      "code": "API-004",
+      "domain": "API",
+      "httpStatus": 503,
+      "logLevel": "error",
+      "defaultMessage": "Layanan eksternal sedang tidak tersedia.",
+      "definition": "Upstream service tidak tersedia"
+    },
+    "DB-001": {
+      "code": "DB-001",
+      "domain": "DB",
+      "httpStatus": 503,
+      "logLevel": "error",
+      "defaultMessage": "Layanan basis data sedang tidak tersedia.",
+      "definition": "Database tidak dapat dihubungi"
+    },
+    "DB-002": {
+      "code": "DB-002",
+      "domain": "DB",
+      "httpStatus": 500,
+      "logLevel": "error",
+      "defaultMessage": "Terjadi kesalahan saat memproses data.",
+      "definition": "Query/transaksi gagal"
+    },
+    "DB-003": {
+      "code": "DB-003",
+      "domain": "DB",
+      "httpStatus": 409,
+      "logLevel": "warn",
+      "defaultMessage": "Data yang dikirim bentrok dengan data yang sudah ada.",
+      "definition": "Conflict/constraint yang diharapkan"
+    },
+    "FILE-001": {
+      "code": "FILE-001",
+      "domain": "FILE",
+      "httpStatus": 400,
+      "logLevel": "warn",
+      "defaultMessage": "Berkas ditolak karena tipe atau ukuran tidak sesuai ketentuan.",
+      "definition": "File ditolak karena tipe/ukuran"
+    },
+    "FILE-002": {
+      "code": "FILE-002",
+      "domain": "FILE",
+      "httpStatus": 503,
+      "logLevel": "error",
+      "defaultMessage": "Layanan penyimpanan berkas sedang tidak tersedia.",
+      "definition": "Object storage tidak tersedia"
+    },
+    "BIZ-001": {
+      "code": "BIZ-001",
+      "domain": "BIZ",
+      "httpStatus": 409,
+      "logLevel": "warn",
+      "defaultMessage": "Operasi tidak dapat diproses karena aturan bisnis.",
+      "definition": "Aturan bisnis menolak operasi"
+    },
+    "WEB-001": {
+      "code": "WEB-001",
+      "domain": "WEB",
+      "httpStatus": 502,
+      "logLevel": "error",
+      "defaultMessage": "Layanan backend tidak dapat dihubungi.",
+      "definition": "BFF gagal menghubungi backend"
+    },
+    "WEB-002": {
+      "code": "WEB-002",
+      "domain": "WEB",
+      "httpStatus": 500,
+      "logLevel": "error",
+      "defaultMessage": "Terjadi kesalahan pada aplikasi klien.",
+      "definition": "Client-side runtime/render error"
+    },
+    "SYS-001": {
+      "code": "SYS-001",
+      "domain": "SYS",
+      "httpStatus": 500,
+      "logLevel": "error",
+      "defaultMessage": "Terjadi kesalahan internal pada sistem.",
+      "definition": "Unhandled internal exception"
+    },
+    "SYS-002": {
+      "code": "SYS-002",
+      "domain": "SYS",
+      "httpStatus": 500,
+      "logLevel": "fatal",
+      "defaultMessage": "Konfigurasi sistem tidak valid.",
+      "definition": "Konfigurasi wajib hilang/tidak valid"
+    }
+  },
+  "eventCodes": [
+    "AUTH.LOGIN.SUCCESS",
+    "AUTH.LOGIN.FAILURE",
+    "AUTH.SESSION.REVOKED",
+    "TENANT.SWITCH.SUCCESS",
+    "TENANT.ACCESS.DENIED",
+    "ADMIN.PERMISSION.CHANGED",
+    "FILE.DOWNLOAD.DENIED",
+    "SYSTEM.RELEASE.DEPLOYED"
+  ]
+}

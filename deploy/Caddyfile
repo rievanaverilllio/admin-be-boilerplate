@@ -1,0 +1,7 @@
+# Public domain routes exclusively to Next.js BFF (Specification BE-D1 & BE-D4).
+# NestJS API is NEVER exposed via Caddy or public host ports.
+product.example.com {
+    encode zstd gzip
+    reverse_proxy web:3000
+}
+

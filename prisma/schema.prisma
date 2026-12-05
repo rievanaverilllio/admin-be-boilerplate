@@ -1,0 +1,202 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  ACTIVE
+  DISABLED
+  LOCKED
+}
+
+enum TenantStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  CLOSED
+}
+
+enum MembershipStatus {
+  INVITED
+  ACTIVE
+  REVOKED
+}
+
+enum AuditOutcome {
+  SUCCESS
+  DENIED
+  FAILURE
+}
+
+enum ProjectStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+/// Global user identity — a single user may belong to multiple tenants.
+/// Roles and permissions are bound per tenant via TenantMembership.
+model User {
+  id              String     @id @default(uuid())
+  email           String     @unique
+  passwordHash    String     @map("password_hash")
+  fullName        String     @map("full_name")
+  status          UserStatus @default(ACTIVE)
+  isPlatformAdmin Boolean    @default(false) @map("is_platform_admin")
+  mfaEnabled      Boolean    @default(false) @map("mfa_enabled")
+  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  memberships   TenantMembership[]
+  refreshTokens RefreshToken[]
+  ownedProjects Project[]          @relation("ProjectOwner")
+
+  @@map("users")
+}
+
+/// Platform-level tenant registry (SaaS shared schema model).
+model Tenant {
+  id        String       @id @default(uuid())
+  slug      String       @unique
+  name      String
+  status    TenantStatus @default(PENDING)
+  planKey   String       @default("starter") @map("plan_key")
+  settings  Json         @default("{}")
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  roles       TenantRole[]
+  memberships TenantMembership[]
+  projects    Project[]
+  auditEvents AuditEvent[]
+
+  @@index([status])
+  @@map("tenants")
+}
+
+/// Tenant-scoped role definitions. Composite unique (id, tenantId) enables
+/// cross-tenant foreign key protection on memberships and permissions.
+model TenantRole {
+  id        String   @id @default(uuid())
+  tenantId  String   @map("tenant_id")
+  key       String
+  name      String
+  isSystem  Boolean  @default(false) @map("is_system")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant      Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  permissions RolePermission[]
+  memberships TenantMembership[]
+
+  @@unique([tenantId, key])
+  @@unique([id, tenantId])
+  @@index([tenantId])
+  @@map("tenant_roles")
+}
+
+/// Permissions attached to a tenant role. Composite FK guarantees the role belongs to the same tenant.
+model RolePermission {
+  id            String   @id @default(uuid())
+  tenantId      String   @map("tenant_id")
+  roleId        String   @map("role_id")
+  permissionKey String   @map("permission_key")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  role TenantRole @relation(fields: [roleId, tenantId], references: [id, tenantId], onDelete: Cascade)
+
+  @@unique([roleId, permissionKey])
+  @@index([tenantId, roleId])
+  @@map("role_permissions")
+}
+
+/// Authoritative User <-> Tenant membership and assigned tenant role.
+model TenantMembership {
+  id        String           @id @default(uuid())
+  tenantId  String           @map("tenant_id")
+  userId    String           @map("user_id")
+  roleId    String           @map("role_id")
+  status    MembershipStatus @default(ACTIVE)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   TenantRole @relation(fields: [roleId, tenantId], references: [id, tenantId], onDelete: Restrict)
+
+  @@unique([tenantId, userId])
+  @@index([tenantId, status, createdAt(sort: Desc)])
+  @@index([userId, status])
+  @@map("tenant_memberships")
+}
+
+/// Server-side rotating refresh tokens with family tracking for reuse detection (BE-SEC-14).
+model RefreshToken {
+  id                String    @id @default(uuid())
+  userId            String    @map("user_id")
+  familyId          String    @map("family_id")
+  tokenHash         String    @unique @map("token_hash")
+  activeTenantId    String?   @map("active_tenant_id")
+  expiresAt         DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt         DateTime? @map("revoked_at") @db.Timestamptz(6)
+  replacedByTokenId String?   @map("replaced_by_token_id")
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, familyId])
+  @@index([familyId, userId, revokedAt, expiresAt])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
+}
+
+/// Append-only audit trail for security, auth, tenant, and admin events (Section 18.1 / BE-L6).
+model AuditEvent {
+  id            String       @id @default(uuid())
+  eventId       String       @unique @map("event_id")
+  occurredAt    DateTime     @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  tenantId      String?      @map("tenant_id")
+  actorId       String?      @map("actor_id")
+  action        String
+  eventCode     String       @map("event_code")
+  targetType    String       @map("target_type")
+  targetId      String?      @map("target_id")
+  outcome       AuditOutcome
+  correlationId String       @map("correlation_id")
+  requestId     String       @map("request_id")
+  source        String       @default("api")
+  metadata      Json         @default("{}")
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, occurredAt(sort: Desc)])
+  @@index([correlationId])
+  @@index([eventCode, occurredAt])
+  @@map("audit_events")
+}
+
+/// Reference tenant-owned domain table demonstrating SaaS-BE1.1, SaaS-BE2,
+/// optimistic locking (version), and tenant-scoped unique keys.
+model Project {
+  id          String        @id @default(uuid())
+  tenantId    String        @map("tenant_id")
+  name        String
+  description String?
+  status      ProjectStatus @default(ACTIVE)
+  ownerId     String        @map("owner_id")
+  version     Int           @default(1)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  owner  User   @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, name])
+  @@index([tenantId, status, createdAt(sort: Desc)])
+  @@index([tenantId, ownerId])
+  @@map("projects")
+}
+

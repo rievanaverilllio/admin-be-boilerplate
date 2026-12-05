@@ -1,0 +1,9 @@
+{
+  "recommendations": [
+    "esbenp.prettier-vscode",
+    "oxc.oxc-vscode",
+    "Prisma.prisma",
+    "humao.rest-client",
+    "EditorConfig.EditorConfig"
+  ]
+}

@@ -1,0 +1,85 @@
+# CI Quality Gate Pipeline (Specification Section 27 & Part 5 BE-D7)
+name: Backend CI Quality Gate
+
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main, develop]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  quality-gate:
+    name: Typecheck, Lint, Tests, Build & Contract Export
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20 LTS (pinned)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20.19.2'
+          cache: 'npm'
+
+      - name: Install dependencies cleanly
+        run: npm ci
+
+      - name: Generate Prisma Client
+        run: npm run prisma:generate
+
+      - name: Check code formatting (Prettier)
+        run: npm run format:check
+
+      - name: Strict TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Static lint (Oxlint type-aware)
+        run: npm run lint
+
+      - name: Unit tests (Logging, Redaction, Error Catalog, Auth, SSRF, Webhook, Idempotency)
+        run: npm test
+
+      - name: E2E, Negative Security (BE-SEC-*) & Multi-Tenant Isolation (TEN-*) tests
+        run: npm run test:e2e
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Export OpenAPI & Error Catalog contracts for Next.js BFF
+        run: |
+          npm run openapi:generate
+          npm run error-catalog:export
+
+      - name: Verify production dependency audit (high/critical)
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Upload API & Error Catalog contract artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-api-contracts-${{ github.sha }}
+          path: |
+            docs/openapi.json
+            docs/error-catalog.json
+          retention-days: 14
+
+  container-build-check:
+    name: Verify Non-Root Production Dockerfile Build
+    runs-on: ubuntu-latest
+    needs: quality-gate
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build immutable Docker image (no push on PR)
+        run: docker build --tag admin-be-boilerplate:${{ github.sha }} .
